@@ -1,0 +1,46 @@
+{
+  "skills": [
+    {
+      "name": "brag",
+      "source": "https://github.com/latent-spaces/brag",
+      "skill": "brag",
+      "commit": "06379432a9243c951dfcc051153be18d2d261044"
+    },
+    {
+      "name": "unslop",
+      "source": "https://github.com/heydamir/unslop",
+      "skill": "unslop",
+      "commit": "620163eedb3529d9cd23a3994ed8d287d06f760d"
+    },
+    {
+      "name": "sendio-api",
+      "source": "https://github.com/send-io/agent-skills",
+      "skill": "sendio-api",
+      "commit": "000303e20940e5e6eb114fe75d2b8f1d7b8cfd21"
+    },
+    {
+      "name": "sendio-cli",
+      "source": "https://github.com/send-io/agent-skills",
+      "skill": "sendio-cli",
+      "commit": "000303e20940e5e6eb114fe75d2b8f1d7b8cfd21"
+    },
+    {
+      "name": "sendio-mcp",
+      "source": "https://github.com/send-io/agent-skills",
+      "skill": "sendio-mcp",
+      "commit": "000303e20940e5e6eb114fe75d2b8f1d7b8cfd21"
+    },
+    {
+      "name": "sendio-agent-inboxes",
+      "source": "https://github.com/send-io/agent-skills",
+      "skill": "sendio-agent-inboxes",
+      "commit": "000303e20940e5e6eb114fe75d2b8f1d7b8cfd21"
+    },
+    {
+      "name": "sendio-migrate",
+      "source": "https://github.com/send-io/agent-skills",
+      "skill": "sendio-migrate",
+      "commit": "000303e20940e5e6eb114fe75d2b8f1d7b8cfd21"
+    }
+  ]
+}

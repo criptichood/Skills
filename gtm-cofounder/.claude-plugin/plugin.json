@@ -1,0 +1,26 @@
+{
+  "name": "gtm-cofounder",
+  "version": "1.4.0",
+  "description": "The GTM co-founder you don't have, go-to-market Agent Skills for developer tools and AI products. Researches your real market, then builds a prioritized roadmap. For founders, early GTM hires, and founding AEs. Grounded in Adam Frankl and Jakub Czakon.",
+  "author": {
+    "name": "Shane O'Connor",
+    "url": "https://qcgrowth.com"
+  },
+  "homepage": "https://github.com/AIDevGTM/gtm-cofounder",
+  "license": "MIT",
+  "keywords": [
+    "gtm",
+    "go-to-market",
+    "dev-tools",
+    "ai-products",
+    "ai-founders",
+    "technical-founders",
+    "gtm-hire",
+    "founding-ae",
+    "positioning",
+    "developer-marketing",
+    "agent-skills",
+    "claude-skills",
+    "market-research"
+  ]
+}

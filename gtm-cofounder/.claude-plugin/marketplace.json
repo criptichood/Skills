@@ -1,0 +1,14 @@
+{
+  "name": "gtm-cofounder",
+  "owner": {
+    "name": "Shane O'Connor",
+    "url": "https://qcgrowth.com"
+  },
+  "plugins": [
+    {
+      "name": "gtm-cofounder",
+      "source": "./",
+      "description": "Go-to-market Agent Skills for developer tools and AI products, the GTM co-founder you don't have. For founders, early GTM hires, and founding AEs. Market research, positioning, ICP, homepage, launch, pricing, distribution. Grounded in Adam Frankl and Jakub Czakon."
+    }
+  ]
+}

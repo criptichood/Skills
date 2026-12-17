@@ -1,0 +1,298 @@
+{
+  "name": "Blog Autopublish",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9,14,19 * * *"
+            }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Three Times A Day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "notes": "9 AM, 2 PM, 7 PM in the workflow timezone. Set TZ on the n8n container, not here."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pick the next topic from a curated list, rotating by day of year so the\n// same slot does not repeat within a month. Replace TOPICS with your own.\n//\n// A curated list beats \"ask the model what to write about\": the model picks\n// the same five subjects every time, and they are always the ones you already\n// published.\n\nconst TOPICS = [\n  { topic: 'How missed calls turn into lost revenue', region: 'us' },\n  { topic: 'What a dispatch team actually needs from software', region: 'us' },\n  { topic: 'Estimating software for trade contractors', region: 'us' },\n  { topic: 'Why spreadsheets stop working at ten employees', region: 'global' },\n  { topic: 'Automating quote follow up without sounding automated', region: 'global' },\n  { topic: 'The real cost of a manual intake process', region: 'us' },\n  { topic: 'What to measure before you automate anything', region: 'global' },\n  { topic: 'Building a client portal that clients actually use', region: 'global' },\n  { topic: 'Scheduling software for field service teams', region: 'us' },\n  { topic: 'When to replace a CRM instead of extending it', region: 'global' },\n  { topic: 'Invoicing and job costing in one system', region: 'us' },\n  { topic: 'Hiring an operations engineer versus buying software', region: 'global' }\n];\n\nconst now = new Date();\nconst start = new Date(now.getFullYear(), 0, 0);\nconst dayOfYear = Math.floor((now - start) / 86400000);\nconst slot = now.getHours() >= 19 ? 2 : now.getHours() >= 14 ? 1 : 0;\nconst index = (dayOfYear * 3 + slot) % TOPICS.length;\n\nreturn [{ json: { ...TOPICS[index], pickedAt: now.toISOString() } }];\n"
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Pick Topic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'gpt-4o-mini',\n  temperature: 0.7,\n  response_format: { type: 'json_object' },\n  messages: [\n    {\n      role: 'system',\n      content: [\n        'You write one article for a business blog. Reply with a single JSON object and nothing else.',\n        'Keys: title, slug, excerpt, body, metaDescription, keywords, imageQuery.',\n        'title: 40 to 70 characters. excerpt: one sentence, under 200 characters.',\n        'slug: kebab-case, lowercase, no stop words, under 60 characters.',\n        'body: 900 to 1400 words of GitHub Flavored Markdown. Start with ##, never with #.',\n        'body rules:',\n        '- No preamble. Do not write \"Meta Title:\", \"Meta Description:\" or any SEO header.',\n        '- Do not open with a horizontal rule.',\n        '- Tables must be GFM: a header row, then a delimiter row of --- separated by pipes.',\n        '- Never draw ASCII or box-drawing tables. Never use +, -, | or unicode box characters to draw.',\n        '- Never emit diagram markers, mermaid blocks, or [NODE_DIAGRAM: ...] JSON.',\n        '- Use ## and ### headings only. No #### and deeper.',\n        '- Include at least one list and, where it fits, one GFM table.',\n        'metaDescription: under 155 characters, no quotes.',\n        'keywords: 3 to 6 short strings.',\n        'imageQuery: 3 to 6 words for a stock photo search.'\n      ].join(' ')\n    },\n    {\n      role: 'user',\n      content: 'Topic: ' + $json.topic + '\\nRegion: ' + $json.region\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Write Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "notes": "Swap the URL, model and credential for any OpenAI-compatible endpoint. response_format json_object is what stops the model wrapping the JSON in prose."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Turn the model response into a publish body.\n//\n// Everything that can be wrong is checked here rather than at the API, because\n// a 400 from the API costs a whole generated article and this costs nothing.\n\nconst response = $input.first().json;\n\nif (response.statusCode && response.statusCode >= 400) {\n  throw new Error('Model call failed: ' + response.statusCode + ' ' + JSON.stringify(response.body).slice(0, 400));\n}\n\nconst raw = response.body?.choices?.[0]?.message?.content;\nif (!raw) throw new Error('Model returned no content');\n\nlet article;\ntry {\n  article = typeof raw === 'string' ? JSON.parse(raw) : raw;\n} catch {\n  throw new Error('Model did not return JSON: ' + String(raw).slice(0, 300));\n}\n\nfunction cleanSlug(value) {\n  return String(value || '')\n    .toLowerCase()\n    .normalize('NFKD')\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '')\n    .slice(0, 60)\n    .replace(/-+$/g, '');\n}\n\n// The model writes the SEO preamble no matter what the prompt says. Strip it\n// here so it never reaches the database.\nfunction stripMeta(text) {\n  return String(text || '')\n    .split('\\n')\n    .filter((line) => !/^[*_]{0,3}\\s*Meta\\s+(Title|Description|Keywords|Author)\\s*:/i.test(line.trim()))\n    .join('\\n')\n    .replace(/^(?:\\s*(?:---+|\\*{3,}|_{3,})\\s*[\\n\\r]+)+/, '')\n    .replace(/^\\s+/, '')\n    .trim();\n}\n\nconst title = String(article.title || '').trim();\nconst body = stripMeta(article.body);\nconst slug = cleanSlug(article.slug || title);\n\nif (!title) throw new Error('Model returned no title');\nif (!slug) throw new Error('Could not derive a slug from: ' + title);\nif (body.length < 400) throw new Error('Body too short: ' + body.length + ' characters');\n\nconst excerpt = String(article.excerpt || body.replace(/[#*_>`]/g, '').slice(0, 180)).trim();\nconst keywords = Array.isArray(article.keywords)\n  ? article.keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 6)\n  : [];\n\nreturn [\n  {\n    json: {\n      slug,\n      payload: {\n        title: title.slice(0, 200),\n        slug,\n        excerpt: excerpt.slice(0, 500),\n        body,\n        metaDescription: String(article.metaDescription || excerpt).slice(0, 500),\n        keywords\n      }\n    }\n  }\n];\n"
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Build Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/api/blog/publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 0],
+      "notes": "Header Auth credential: name 'Authorization', value 'Bearer <BLOG_ADMIN_KEY>'. Edit the URL."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "slug-taken",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 409,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Slug Taken?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 409 means the slug exists.\n//\n// The suffix is the UTC date, which makes the retry idempotent: running the\n// workflow twice on the same day produces the same retry slug, so the second\n// attempt 409s again and Report fails loudly instead of creating post-2-2-2.\n//\n// No attempt is made to decide whether the existing row is the same article.\n// That would need a GET endpoint, and a duplicate publish is worth seeing in the\n// execution log rather than silently swallowing.\n\nconst upstream = $('Build Payload').first().json;\nconst stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');\nconst retrySlug = (upstream.slug + '-' + stamp).slice(0, 200);\n\nreturn [{ json: { payload: { ...upstream.payload, slug: retrySlug } } }];\n"
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Fix Slug",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, -100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/api/blog/publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Publish Retry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, -100]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One line per run, in the n8n execution log.\n//\n// Without this, a workflow that fails silently every evening looks identical to\n// one that publishes. Check the n8n Executions list, not the site.\n\nconst status = $json.statusCode;\nconst body = $json.body || {};\n\nif (status === 201) {\n  return [{ json: { ok: true, status, slug: body.post?.slug, url: '/blog/' + body.post?.slug } }];\n}\n\nif (status === 401) {\n  throw new Error('Publish rejected the key. Check the Authorization header credential.');\n}\n\nif (status === 409) {\n  throw new Error('Slug still taken after retry: ' + (body.slug || 'unknown') + '. The article is probably already published.');\n}\n\nif (status === 413) {\n  throw new Error('Article exceeds the publish body limit. Shorten the prompt word count.');\n}\n\nif (status === 400) {\n  throw new Error('Validation failed: ' + JSON.stringify(body.details || body).slice(0, 500));\n}\n\nthrow new Error('Publish failed with ' + status + ': ' + JSON.stringify(body).slice(0, 500));\n"
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1760, 0]
+    }
+  ],
+  "connections": {
+    "Three Times A Day": {
+      "main": [
+        [
+          {
+            "node": "Pick Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Topic": {
+      "main": [
+        [
+          {
+            "node": "Write Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Article": {
+      "main": [
+        [
+          {
+            "node": "Build Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Payload": {
+      "main": [
+        [
+          {
+            "node": "Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish": {
+      "main": [
+        [
+          {
+            "node": "Slug Taken?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slug Taken?": {
+      "main": [
+        [
+          {
+            "node": "Fix Slug",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Slug": {
+      "main": [
+        [
+          {
+            "node": "Publish Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Retry": {
+      "main": [
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,9 @@
+# Third-party skills. They are restored by scripts/install-third-party.ps1
+# and can include audio, images, and templates that this repo does not host.
+brag/
+unslop/
+sendio-api/
+sendio-cli/
+sendio-mcp/
+sendio-agent-inboxes/
+sendio-migrate/
