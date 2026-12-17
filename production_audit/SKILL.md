@@ -105,3 +105,13 @@ Execute fixes in strict risk order:
 - **Running `eslint .` blindly on repos with `.open-next/**` or `.wrangler/**`:** Configure `globalIgnores` first or lint will appear stalled.
 - **Trusting UI checks instead of server/DB enforcement:** Always verify authorization in API routes, RPCs, and RLS policies.
 - **Rewriting giant pages during cleanup when time/risk is high:** Extract cohesive pure modules (schemas, mappers, tool specs, auth helpers) and add `<ErrorBoundary>` guards cleanly; queue full UI decomposition as follow-up work.
+
+## Execution notes from real audits
+
+- **Parallelize discovery by file cluster.** Two or three read-only subagents (API/auth, database/RLS, client/UX) return more in one pass than a serial read. Give each a disjoint file set and require `file:line` evidence.
+- **Verify the highest-severity claims yourself.** Subagents can overstate severity or stop mid-task when a provider limit hits. Re-read the cited lines for every P0 finding, and check `git status` before trusting that their edits are complete.
+- **Run `build` and `test` separately.** They compete for CPU, and suites with short per-test timeouts fail spuriously when a build runs in the same window. Re-run alone before calling a failure real.
+- **Separate access-control findings from data-hygiene findings.** "A client can rewrite staff notes" is a security finding. "Audio bytes live in JSONB" is a confidentiality/storage finding. Both are real, but only the first lowers the security score.
+- **A finding's fix may cross layers.** When a P0 needs a migration, a schema change, and UI work, ship the verifiable parts, mark the card blocked with the exact missing pieces, and never leave an untested half-refactor.
+- **Check nested repos and generated dirs before committing.** Vendored `.github/` workflows start running in the target repo, and build output (`next-env.d.ts`, `.open-next/`) should not ride along.
+

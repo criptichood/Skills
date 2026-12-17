@@ -42,7 +42,14 @@ Use `service_role` **only** on the server and **only** for:
 
 ---
 
-## 3. Code Review Checklist
+## 3. Suspension and status gates
+
+- Enforce a suspension in every helper that grants company scope (`is_company_member`, `is_company_owner`, `can_see_company`), not only in project helpers. Otherwise a suspended owner keeps admin rights and can delete their own suspension row.
+- A DELETE policy on the suspension table must reject `user_id = auth.uid()`; another owner has to lift it.
+- Status gates fail closed: `payload ->> 'status' = 'published'`, never `coalesce(payload ->> 'status', 'published') <> 'draft'`. A missing field must hide the row, not expose it.
+- A service-role partial merge must whitelist operations, not just validate shape. Accepting a whole array lets a caller replace stored entries, forge authorship or delete another person's notes.
+
+## 4. Code Review Checklist
 
 - [ ] Does every user-facing API route call `auth.getUser()` before querying?
 - [ ] Does every standard user read/write use `session.supabase` instead of `service_role`?

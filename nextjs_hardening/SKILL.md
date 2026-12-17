@@ -102,6 +102,25 @@ before enforcing. See `references/headers-and-csp.md`.
 `npm audit --omit=dev` is the number that matters. Classify the rest. Never
 downgrade to silence a finding.
 
+### 8. Snapshot-save endpoints
+
+A route that accepts a whole client snapshot (workspace, settings, draft) is a write API, often with the service role behind it. Do not trust arrays wholesale.
+
+- Replay only the actions the caller's role may take (append own reply, create own pin, change status to an allowed value). Ignore deletions, edits to stored entries, and forged author/role/timestamp fields.
+- Set server-owned fields from the verified session, never from the body.
+- Preserve stored entries the client omits; absence is not a delete request.
+- Reject evidence that is not an object key in the caller's own bucket (no external URLs, no data URLs).
+- Return the same object reference when nothing changed so the caller can skip the write.
+
+### 9. Files inside JSONB
+
+Object storage is the only place for file bytes. A JSONB column that accepts `data:` URLs becomes a database-backup problem.
+
+- Persist provider-neutral object keys (`r2:<key>`), never a bucket URL, so moving providers is a copy plus a config change.
+- Canonicalize on write (signed URL to key) and sign on read.
+- When storage is unavailable, fail with a clear message. Do not silently fall back to inline bytes in the database.
+- Before calling it done, look for `payload->>field like 'data:%'` in the database.
+
 ## Workflow
 
 1. **Run the three scripts against a production build.** They find more than a
