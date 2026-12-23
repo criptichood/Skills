@@ -104,6 +104,7 @@ Execute fixes in strict risk order:
 - **Fixing lint or splitting large files before `P0` security/RLS:** Cosmetic refactors before closing privilege/IDOR holes leave production exposed and risk merge conflicts.
 - **Running `eslint .` blindly on repos with `.open-next/**` or `.wrangler/**`:** Configure `globalIgnores` first or lint will appear stalled.
 - **Trusting UI checks instead of server/DB enforcement:** Always verify authorization in API routes, RPCs, and RLS policies.
+- **Extending a domain value in only one layer:** A new TS union member (wiring style, status, role) that is missing from a Zod DB-row schema or a `CHECK` constraint passes `tsc` and then blanks an entire page at runtime. Update the tuple, every schema, a new migration, the UI branches, and add one parse test per value. Prefer row-by-row parsing so one bad row cannot kill a section.
 - **Rewriting giant pages during cleanup when time/risk is high:** Extract cohesive pure modules (schemas, mappers, tool specs, auth helpers) and add `<ErrorBoundary>` guards cleanly; queue full UI decomposition as follow-up work.
 
 ## Execution notes from real audits

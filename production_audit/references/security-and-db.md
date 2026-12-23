@@ -37,3 +37,21 @@ Cross-reference `nextjs_hardening` and `supabase_rls_and_auth` / `supabase-postg
   - `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;` and grant `EXECUTE` only to `authenticated` or `service_role` as required.
   - Internal/cron RPCs (outbox, platform config, bulk token lookups) must check caller authorization or restrict grants exclusively to `service_role`.
 - Never embed secrets or shared internal cron credentials in client-readable tables without locking down policies.
+
+## 6. Data-Contract Drift (TS union ↔ Zod ↔ DB constraint)
+
+A value that crosses the database boundary (a wiring style, status, role, pin type) lives in several layers. Extending one layer without the others passes `tsc` and breaks at runtime:
+
+- Runtime source of truth (`const X = [...] as const`) and the derived TypeScript type.
+- Every Zod schema that parses DB rows or request bodies.
+- The Postgres `CHECK` constraint - as a **new** migration; never edit an applied one.
+- Mappers, UI option lists, and every `switch` / `if` that handles each value.
+- One test that parses a row for each allowed value.
+
+Checklist:
+
+- `rg "'oldValue'"` across the repo and update every hit, not just the type.
+- Derive `z.enum(X)` from the same tuple so TypeScript and validation cannot drift.
+- **Never parse a display list all-or-nothing** (`z.array(Schema).parse(rows)`): one malformed row blanks the whole page. Parse row by row, skip and report invalid rows.
+- Code and schema ship together. A code-only deploy against a DB that already stores the new value (or the reverse) is a production outage, and it hits every environment that shares the database.
+- Reproduce with a row containing the new value, not just an empty database, and check the shared DB when only one environment shows the bug.
